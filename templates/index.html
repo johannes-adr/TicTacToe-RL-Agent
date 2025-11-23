@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Tic Tac Toe</title>
+    <style>
+      body {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        height: 100vh;
+        background-color: #f8f9fa;
+        font-family: Arial, sans-serif;
+      }
+      h1 {
+        margin-bottom: 20px;
+      }
+      .board {
+        display: grid;
+        grid-template-columns: repeat(3, 100px);
+        gap: 5px;
+      }
+      .cell {
+        width: 100px;
+        height: 100px;
+        background: white;
+        border: 2px solid #333;
+        font-size: 2em;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        transition: background 0.2s;
+      }
+      .cell:hover {
+        background: #e6e6e6;
+      }
+      .winner {
+        margin-top: 20px;
+        font-size: 1.2em;
+        color: green;
+      }
+      button {
+        margin-top: 20px;
+        padding: 8px 16px;
+        font-size: 1em;
+        cursor: pointer;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Tic Tac Toe</h1>
+    <div class="board" id="board"></div>
+    <div class="winner" id="winner"></div>
+    <div style="margin-top: 12px">
+      <button onclick="setStarter('player')">Player starts</button>
+      <button onclick="setStarter('bot')">Bot starts</button>
+      <button onclick="resetGame(false)">Restart</button>
+    </div>
+
+    <script>
+      const board = document.getElementById("board");
+      const winnerText = document.getElementById("winner");
+      let currentTurn = "player"; // "player" | "bot"
+      let playerMark = "X";
+      let botMark = "O";
+      let gameActive = true;
+      let cells = Array(9).fill("");
+
+      function createBoard() {
+        board.innerHTML = "";
+        for (let i = 0; i < 9; i++) {
+          const cell = document.createElement("div");
+          cell.classList.add("cell");
+          cell.dataset.index = i;
+          cell.addEventListener("click", onCellClick);
+          cell.textContent = cells[i];
+          board.appendChild(cell);
+        }
+      }
+
+      function onCellClick(e) {
+        const index = e.target.dataset.index;
+        if (!gameActive || currentTurn !== "player" || cells[index] !== "")
+          return;
+
+        cells[index] = playerMark;
+        e.target.textContent = playerMark;
+        evaluateGameState();
+
+        if (gameActive) {
+          currentTurn = "bot";
+          botMove();
+        }
+      }
+
+      function checkWinner(boardState) {
+        const winPatterns = [
+          [0, 1, 2],
+          [3, 4, 5],
+          [6, 7, 8],
+          [0, 3, 6],
+          [1, 4, 7],
+          [2, 5, 8],
+          [0, 4, 8],
+          [2, 4, 6],
+        ];
+
+        for (const [a, b, c] of winPatterns) {
+          if (
+            boardState[a] &&
+            boardState[a] === boardState[b] &&
+            boardState[a] === boardState[c]
+          ) {
+            return boardState[a];
+          }
+        }
+        return boardState.every((cell) => cell !== "") ? "Draw" : null;
+      }
+
+      function evaluateGameState() {
+        const winner = checkWinner(cells);
+        if (winner === playerMark) {
+          winnerText.textContent = "You win!";
+          gameActive = false;
+        } else if (winner === botMark) {
+          winnerText.textContent = "Bot wins!";
+          gameActive = false;
+        } else if (winner === "Draw") {
+          winnerText.textContent = "It's a draw!";
+          gameActive = false;
+        }
+      }
+
+      function boardToModelString() {
+        const mapped = cells.map((cell) => {
+          if (!cell) return "-";
+          return cell === botMark ? "x" : "o";
+        });
+
+        const rows = [];
+        for (let i = 0; i < 9; i += 3) {
+          rows.push(mapped.slice(i, i + 3).join(""));
+        }
+        return rows.join("_");
+      }
+
+      function applyModelBoard(boardString) {
+        const rows = boardString.split("_");
+        const nextCells = [];
+        rows.forEach((row) => {
+          for (const char of row) {
+            if (char === "-") {
+              nextCells.push("");
+            } else if (char.toLowerCase() === "x") {
+              nextCells.push(botMark);
+            } else {
+              nextCells.push(playerMark);
+            }
+          }
+        });
+        cells = nextCells;
+        createBoard();
+      }
+
+      async function botMove() {
+        if (!gameActive) return;
+        const boardRaw = boardToModelString();
+        try {
+          const response = await fetch(`/predict/${boardRaw}`);
+          const data = await response.json();
+          if (data?.board) {
+            applyModelBoard(data.board);
+            evaluateGameState();
+          } else {
+            winnerText.textContent = data.error || "Bot could not move.";
+            gameActive = false;
+          }
+        } catch (error) {
+          winnerText.textContent = "Error contacting bot.";
+          gameActive = false;
+        } finally {
+          if (gameActive) {
+            currentTurn = "player";
+          }
+        }
+      }
+
+      function setStarter(starter) {
+        botMark = starter === "bot" ? "X" : "O";
+        playerMark = starter === "bot" ? "O" : "X";
+        resetGame(false);
+      }
+
+      function resetGame(triggerStarterReset = true) {
+        if (triggerStarterReset) {
+          currentTurn = "player";
+          botMark = "O";
+          playerMark = "X";
+        }
+        cells = Array(9).fill("");
+        gameActive = true;
+        winnerText.textContent = "";
+        currentTurn = botMark === "X" ? "bot" : "player";
+        createBoard();
+        if (currentTurn === "bot") {
+          botMove();
+        }
+      }
+
+      // default: player starts
+      resetGame();
+    </script>
+  </body>
+</html>
